@@ -54,6 +54,9 @@
     outline: 2px solid var(--accent); outline-offset: 2px;
   }
   .big { width: 100%; padding: 16px; font-size: 1.1rem; }
+  .btnrow { display: grid; grid-template-columns: 1fr; gap: 10px; }
+  @media (min-width: 560px) { .btnrow { grid-template-columns: 1fr 1fr; } }
+  button.pitch { border: 2px solid var(--accent); color: var(--accent); font-weight: 700; }
   blockquote { margin: 16px 0 0; min-height: 3em; }
   #quoteText { font-size: 1.15rem; display: block; }
   #quoteAuthor { color: var(--muted); display: block; margin-top: 4px; }
@@ -89,8 +92,11 @@
   </div>
 
   <div class="card">
-    <h2>Random inspiration</h2>
-    <button id="randomBtn" class="primary big">Speak a random quote</button>
+    <h2>Random inspiration (or a sales pitch)</h2>
+    <div class="btnrow">
+      <button id="randomBtn" class="primary big">Speak a random quote</button>
+      <button id="pitchBtn" class="big pitch">But wait, there's more!</button>
+    </div>
     <blockquote>
       <span id="quoteText">Press the button for a quote.</span>
       <span id="quoteAuthor"></span>
@@ -125,6 +131,7 @@
 <script src="js/dectalk/dectalk.js"></script>
 <script src="js/mespeak.bundle.js"></script>
 <script src="js/quotes.js"></script>
+<script src="js/pitches.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

@@ -12,6 +12,7 @@ It has two speech engines:
 - **Speak a random quote**: picks one of the inspirational quotes in `js/quotes.js` and speaks it.
 - **Your phrase**: type anything and press **Play** (or Enter).
 - **Speak each word as I type**: each word is spoken as soon as you finish it (space or punctuation).
+- **But wait, there's more!**: speaks a random line from `js/pitches.js` in the loud, fast Infomercial Pitchman voice.
 - **Voice**: presets (Robot/Klatt is the default), pitch and speed.
 
 ## Run it

@@ -22,20 +22,25 @@
     wendy:    { group: "DECtalk", label: "Whispering Wendy", engine: "dectalk", voice: "nw", pitch: 70, speed: 160 },
     rita:     { group: "DECtalk", label: "Rough Rita",     engine: "dectalk", voice: "nr", pitch: 23, speed: 160 },
     kit:      { group: "DECtalk", label: "Kit the Kid",    engine: "dectalk", voice: "nk", pitch: 99, speed: 160 },
+    // Loud, fast, wide pitch swings: a late-night TV ad shouting at you. "extra" is raw DECtalk
+    // voice settings (pr = pitch range %, hr = hat rise Hz, ap = average pitch Hz).
+    pitchman: { group: "DECtalk", label: "Infomercial Pitchman", engine: "dectalk", voice: "nd", pitch: 45, speed: 215,
+                extra: "[:dv ap 150 pr 250 hr 30]" },
     robot:    { group: "eSpeak", label: "Robot (Klatt)",     engine: "espeak", variant: "klatt",  pitch: 35, speed: 145 },
     robot2:   { group: "eSpeak", label: "Robot 2 (Klatt 2)", engine: "espeak", variant: "klatt2", pitch: 40, speed: 150 },
     robot3:   { group: "eSpeak", label: "Robot 3 (Klatt 3)", engine: "espeak", variant: "klatt3", pitch: 40, speed: 150 },
     standard: { group: "eSpeak", label: "Standard eSpeak",   engine: "espeak", variant: "",       pitch: 50, speed: 165 },
     deep:     { group: "eSpeak", label: "Deep",              engine: "espeak", variant: "m3",     pitch: 15, speed: 140 },
     croak:    { group: "eSpeak", label: "Croak",             engine: "espeak", variant: "croak",  pitch: 45, speed: 150 },
-    whisper:  { group: "eSpeak", label: "Whisper",           engine: "espeak", variant: "whisper",pitch: 50, speed: 150 }
+    whisper:  { group: "eSpeak", label: "Whisper",           engine: "espeak", variant: "whisper",pitch: 50, speed: 150 },
+    pitchman_es: { group: "eSpeak", label: "Infomercial Pitchman", engine: "espeak", variant: "m1", pitch: 70, speed: 215 }
   };
 
   var $ = function (id) { return document.getElementById(id); };
   var els = {
     preset: $("preset"), pitch: $("pitch"), speed: $("speed"),
     pitchVal: $("pitchVal"), speedVal: $("speedVal"), engineNote: $("engineNote"),
-    randomBtn: $("randomBtn"), quoteText: $("quoteText"), quoteAuthor: $("quoteAuthor"),
+    randomBtn: $("randomBtn"), pitchBtn: $("pitchBtn"), quoteText: $("quoteText"), quoteAuthor: $("quoteAuthor"),
     phrase: $("phrase"), playBtn: $("playBtn"), stopBtn: $("stopBtn"),
     live: $("live"), status: $("status"), scope: $("scope")
   };
@@ -52,10 +57,10 @@
       function (e) { dectalk.available = false; dectalk.error = "DECtalk failed to load."; refreshPresetList(); throw e; });
   }
 
-  function dectalkSynth(text, p) {
+  function dectalkSynth(text, p, s) {
     return dectalk.loading.then(function (M) {
-      var cmd = "[:" + p.voice + "][:rate " + els.speed.value + "]";
-      if (+els.pitch.value !== p.pitch) cmd += "[:dv ap " + (60 + 2 * +els.pitch.value) + "]";
+      var cmd = "[:" + p.voice + "][:rate " + s.speed + "]" + (p.extra || "");
+      if (s.pitch !== p.pitch) cmd += "[:dv ap " + (60 + 2 * s.pitch) + "]";
       var rc = M.ccall("dt_speak", "number", ["string", "string"], [cmd + " " + text, "/out.wav"]);
       if (rc !== 0) throw new Error("DECtalk error " + rc);
       var bytes = M.FS.readFile("/out.wav");
@@ -65,16 +70,19 @@
   }
 
   // ---- eSpeak engine ------------------------------------------------------
-  function espeakSynth(text, p) {
-    var opts = { pitch: +els.pitch.value, speed: +els.speed.value, rawdata: "arraybuffer" };
+  function espeakSynth(text, p, s) {
+    var opts = { pitch: s.pitch, speed: s.speed, rawdata: "arraybuffer" };
     if (p.variant) opts.variant = p.variant;
     var wav = window.meSpeak.speak(text, opts);
     return wav ? Promise.resolve(wav) : Promise.reject(new Error("eSpeak could not synthesize that text."));
   }
 
-  function synth(text) {
-    var p = PRESETS[els.preset.value] || PRESETS.robot;
-    return p.engine === "dectalk" ? dectalkSynth(text, p) : espeakSynth(text, p);
+  // presetKey: use that voice at its own settings; otherwise the selected voice and sliders.
+  function synth(text, presetKey) {
+    var p, s;
+    if (presetKey) { p = PRESETS[presetKey]; s = { pitch: p.pitch, speed: p.speed }; }
+    else { p = PRESETS[els.preset.value] || PRESETS.robot; s = { pitch: +els.pitch.value, speed: +els.speed.value }; }
+    return p.engine === "dectalk" ? dectalkSynth(text, p, s) : espeakSynth(text, p, s);
   }
 
   // ---- audio playback -----------------------------------------------------
@@ -97,7 +105,7 @@
     if (!text) return;
     ensureAudio();
     if (!opts || !opts.queue) stop();
-    queue.push(text);
+    queue.push({ text: text, preset: opts && opts.preset });
     if (!playing) next();
   }
 
@@ -105,9 +113,9 @@
     if (!queue.length) { playing = false; setStatus(""); return; }
     playing = true;
     var myGen = gen;
-    var text = queue.shift();
-    setStatus("Speaking: " + text);
-    synth(text)
+    var item = queue.shift();
+    setStatus("Speaking: " + item.text);
+    synth(item.text, item.preset)
       .then(function (wav) { return ctx.decodeAudioData(wav); })
       .then(function (buf) {
         if (myGen !== gen) return; // stopped meanwhile
@@ -163,14 +171,26 @@
   }
 
   // ---- quotes -------------------------------------------------------------
-  var lastQuote = -1;
+  var last = {};
+  function pickRandom(list, name) {
+    var i;
+    do { i = Math.floor(Math.random() * list.length); } while (list.length > 1 && i === last[name]);
+    last[name] = i;
+    return list[i];
+  }
+  // Pitchman lines always use the pitchman voice (DECtalk when it can run, else eSpeak).
+  function randomPitch() {
+    var ls = window.PITCH_LINES || [];
+    if (!ls.length) return;
+    var line = pickRandom(ls, "pitch");
+    els.quoteText.textContent = line;
+    els.quoteAuthor.textContent = "— Infomercial Pitchman";
+    say(line, { preset: dectalk.available ? "pitchman" : "pitchman_es" });
+  }
   function randomQuote() {
     var qs = window.QUOTES || [];
     if (!qs.length) return;
-    var i;
-    do { i = Math.floor(Math.random() * qs.length); } while (qs.length > 1 && i === lastQuote);
-    lastQuote = i;
-    var q = qs[i];
+    var q = pickRandom(qs, "quote");
     els.quoteText.textContent = "“" + q.text + "”";
     els.quoteAuthor.textContent = "— " + q.author;
     say(q.text);
@@ -230,6 +250,7 @@
   els.pitch.addEventListener("input", showVals);
   els.speed.addEventListener("input", showVals);
   els.randomBtn.addEventListener("click", randomQuote);
+  els.pitchBtn.addEventListener("click", randomPitch);
   els.playBtn.addEventListener("click", function () { say(els.phrase.value); });
   els.stopBtn.addEventListener("click", stop);
   els.phrase.addEventListener("input", onPhraseInput);
